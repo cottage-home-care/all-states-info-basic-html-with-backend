@@ -234,6 +234,33 @@
             box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5);
         }
 
+        .modal-close {
+            position: absolute;
+            top: 1.5rem;
+            right: 1.5rem;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: rgba(212, 175, 55, 0.12);
+            border: 1px solid var(--accent-gold);
+            color: var(--accent-gold);
+            font-size: 1.6rem;
+            font-weight: 700;
+            line-height: 1;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: var(--transition);
+            z-index: 10;
+        }
+
+        .modal-close:hover {
+            background: var(--danger);
+            color: #fff;
+            border-color: var(--danger);
+        }
+
         .info-grid,
         .form-grid {
             display: grid;
@@ -368,8 +395,9 @@
             </div>
         </div>
 
-        <div id="formModal" class="modal-overlay" onclick="closeAllModals()">
-            <div class="modal-content" onclick="event.stopPropagation()">
+        <div id="formModal" class="modal-overlay">
+            <div class="modal-content">
+                <button class="modal-close" onclick="closeAllModals()" aria-label="Close">&times;</button>
                 <h3 id="formTitle" style="font-family:'Outfit'; font-size:1.8rem; margin-bottom:1.5rem;">Manage Record
                 </h3>
                 <div class="form-grid">
@@ -524,6 +552,7 @@
             document.getElementById('in-email').value = s.email || '';
             document.getElementById('in-payrate').value = s.pay_rate || '';
             document.getElementById('in-img').value = s.img || '';
+            clearFieldErrors();
             document.getElementById('deleteBtn').style.display = 'block';
             document.getElementById('formModal').style.display = 'flex';
         }
@@ -531,6 +560,7 @@
         function openAddModal() {
             editingId = null;
             document.querySelectorAll('.form-group input').forEach(i => i.value = '');
+            clearFieldErrors();
             document.getElementById('deleteBtn').style.display = 'none';
             document.getElementById('formModal').style.display = 'flex';
         }
@@ -541,36 +571,100 @@
             });
         }
 
+        // Validation rules. Required fields match the backend (name, region);
+        // the rest are format-checked only when a value is entered.
+        const FIELD_RULES = {
+            'in-name': { label: 'State Name', required: true },
+            'in-region': { label: 'Region', required: true },
+            'in-email': { label: 'Email', pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, msg: 'Enter a valid email address' },
+            'in-phone': { label: 'Phone', pattern: /^[\d\s().+-]{7,}$/, msg: 'Enter a valid phone number' },
+            'in-fax': { label: 'Fax', pattern: /^[\d\s().+-]{7,}$/, msg: 'Enter a valid fax number' },
+            'in-npi': { label: 'NPI', pattern: /^\d{10}$/, msg: 'NPI must be exactly 10 digits' },
+            'in-tax': { label: 'Tax ID', pattern: /^\d{2}-?\d{7}$/, msg: 'EIN format: 12-3456789' }
+        };
+
+        function clearFieldErrors() {
+            document.querySelectorAll('.field-error').forEach(e => e.remove());
+            document.querySelectorAll('.form-group input').forEach(i => i.style.borderColor = '');
+        }
+
+        function showFieldError(id, message) {
+            const input = document.getElementById(id);
+            input.style.borderColor = 'var(--danger)';
+            const err = document.createElement('div');
+            err.className = 'field-error';
+            err.style.cssText = 'color:var(--danger); font-size:0.7rem; margin-top:0.3rem;';
+            err.textContent = message;
+            input.parentElement.appendChild(err);
+        }
+
+        function validateForm() {
+            clearFieldErrors();
+            let firstInvalid = null;
+            for (const [id, rule] of Object.entries(FIELD_RULES)) {
+                const val = document.getElementById(id).value.trim();
+                if (rule.required && !val) {
+                    showFieldError(id, `${rule.label} is required`);
+                    firstInvalid = firstInvalid || id;
+                } else if (val && rule.pattern && !rule.pattern.test(val)) {
+                    showFieldError(id, rule.msg);
+                    firstInvalid = firstInvalid || id;
+                }
+            }
+            if (firstInvalid) document.getElementById(firstInvalid).focus();
+            return !firstInvalid;
+        }
+
         async function handleSave() {
+            if (!validateForm()) return;
+            const val = id => document.getElementById(id).value.trim();
             const payload = {
-                name: document.getElementById('in-name').value,
-                region: document.getElementById('in-region').value,
-                Agency_NAME: document.getElementById('in-agency').value,
-                address: document.getElementById('in-address').value,
-                NPI: document.getElementById('in-npi').value,
-                Tax_ID: document.getElementById('in-tax').value,
-                medicaid_id: document.getElementById('in-medicaid').value,
-                provider_id: document.getElementById('in-provider').value,
-                vendor_id: document.getElementById('in-vendor').value,
-                lara_id: document.getElementById('in-lara').value,
-                phone: document.getElementById('in-phone').value,
-                fax: document.getElementById('in-fax').value,
-                email: document.getElementById('in-email').value,
-                pay_rate: document.getElementById('in-payrate').value,
-                img: document.getElementById('in-img').value
+                name: val('in-name'),
+                region: val('in-region'),
+                Agency_NAME: val('in-agency'),
+                address: val('in-address'),
+                NPI: val('in-npi'),
+                Tax_ID: val('in-tax'),
+                medicaid_id: val('in-medicaid'),
+                provider_id: val('in-provider'),
+                vendor_id: val('in-vendor'),
+                lara_id: val('in-lara'),
+                phone: val('in-phone'),
+                fax: val('in-fax'),
+                email: val('in-email'),
+                pay_rate: val('in-payrate'),
+                img: val('in-img')
             };
-            await fetch(editingId ? `${API_URL}/${editingId}` : API_URL, {
-                method: editingId ? 'PUT' : 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-API-Key': API_KEY },
-                body: JSON.stringify(payload)
-            });
-            location.reload();
+            try {
+                const res = await fetch(editingId ? `${API_URL}/${editingId}` : API_URL, {
+                    method: editingId ? 'PUT' : 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-API-Key': API_KEY },
+                    body: JSON.stringify(payload)
+                });
+                if (!res.ok) {
+                    const err = await res.json().catch(() => ({}));
+                    alert(`Save failed (${res.status}): ${err.message || res.statusText}`);
+                    return;
+                }
+                location.reload();
+            } catch (e) {
+                alert(`Network error: ${e.message}`);
+            }
         }
 
         async function handleDelete() {
             if (!confirm("Delete this record?")) return;
-            await fetch(`${API_URL}/${editingId}`, { method: 'DELETE', headers: { 'X-API-Key': API_KEY } });
-            location.reload();
+            try {
+                const res = await fetch(`${API_URL}/${editingId}`, { method: 'DELETE', headers: { 'X-API-Key': API_KEY } });
+                if (!res.ok) {
+                    const err = await res.json().catch(() => ({}));
+                    alert(`Delete failed (${res.status}): ${err.message || res.statusText}`);
+                    return;
+                }
+                location.reload();
+            } catch (e) {
+                alert(`Network error: ${e.message}`);
+            }
         }
 
         function closeAllModals() { document.querySelectorAll('.modal-overlay').forEach(m => m.style.display = 'none'); }
